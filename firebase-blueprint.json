@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The user's unique Firebase Auth ID" },
+        "email": { "type": "string", "format": "email", "description": "User's email address" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A spending/reward category",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "A unique category ID" },
+        "name": { "type": "string", "description": "The name of the category" }
+      },
+      "required": ["id", "name"]
+    },
+    "Card": {
+      "title": "Card",
+      "description": "A credit card configuration with its rewards tiers and category rates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique card ID" },
+        "name": { "type": "string", "description": "Name of the card" },
+        "categoryRates": { "type": "object", "description": "Mapping from category ID to rate configs" },
+        "tiers": { "type": "array", "description": "List of reward tiers based on monthly spend" }
+      },
+      "required": ["id", "name", "categoryRates", "tiers"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A recorded manual transaction to log spending",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique transaction ID" },
+        "date": { "type": "string", "format": "date-time", "description": "ISO timestamp of transaction" },
+        "categoryId": { "type": "string", "description": "ID of the category spent on" },
+        "amount": { "type": "number", "description": "Spend amount" },
+        "details": { "type": "string", "description": "Discretionary text about the purchase" },
+        "cardId": { "type": "string", "description": "Which credit card was simulated or used" }
+      },
+      "required": ["id", "date", "categoryId", "amount", "cardId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile document"
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "User custom reward categories"
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": "Card",
+      "description": "User credit card setups"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User transaction logs"
+    }
+  }
+}

@@ -1,0 +1,140 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Catch-All Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Reusable global helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string 
+        && id.size() > 0 
+        && id.size() <= 128 
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Helper functions for validating entities on create & update
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email'])
+        && data.keys().size() == 2
+        && data.uid is string 
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 256;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name'])
+        && data.keys().size() == 2
+        && data.id is string
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100;
+    }
+
+    function isValidCard(data) {
+      return data.keys().hasAll(['id', 'name', 'categoryRates', 'tiers'])
+        && data.keys().size() == 4
+        && data.id is string
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100
+        && data.categoryRates is map
+        && data.tiers is list
+        && data.tiers.size() <= 20; // Bound lists to prevent DDoS
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'date', 'categoryId', 'amount', 'details', 'cardId'])
+        && data.keys().size() == 6
+        && data.id is string
+        && data.date is string
+        && data.date.size() > 0
+        && data.date.size() <= 40
+        && data.categoryId is string
+        && data.amount is number
+        && data.amount >= 0
+        && data.details is string
+        && data.details.size() <= 500
+        && data.cardId is string;
+    }
+
+    // ----------------- User Profile Paths -----------------
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email'])
+      );
+      allow delete: if isOwner(userId);
+
+      // ----------------- Nested User Collections -----------------
+      
+      // User Custom Categories
+      match /categories/{categoryId} {
+        allow list, get: if isOwner(userId);
+        
+        allow create: if isOwner(userId) 
+          && isValidId(categoryId)
+          && isValidCategory(request.resource.data)
+          && request.resource.data.id == categoryId;
+          
+        allow update: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidCategory(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+          
+        allow delete: if isOwner(userId);
+      }
+
+      // User Cards configurations
+      match /cards/{cardId} {
+        allow list, get: if isOwner(userId);
+        
+        allow create: if isOwner(userId)
+          && isValidId(cardId)
+          && isValidCard(request.resource.data)
+          && request.resource.data.id == cardId;
+          
+        allow update: if isOwner(userId)
+          && isValidId(cardId)
+          && isValidCard(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'categoryRates', 'tiers']);
+          
+        allow delete: if isOwner(userId);
+      }
+
+      // User Transactions history
+      match /transactions/{transactionId} {
+        allow list, get: if isOwner(userId);
+        
+        allow create: if isOwner(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(request.resource.data)
+          && request.resource.data.id == transactionId
+          // Referential integrity verification:
+          && exists(/databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.categoryId));
+          
+        allow update: if isOwner(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'categoryId', 'amount', 'details', 'cardId'])
+          && exists(/databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.categoryId));
+          
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}
